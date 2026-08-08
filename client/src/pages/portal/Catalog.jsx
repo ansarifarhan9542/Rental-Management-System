@@ -367,7 +367,7 @@ export default function Catalog() {
                 Search Product
               </label>
 
-              <div className="relative">
+              <div className="relative">    
                 <Search
                   size={19}
                   className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
