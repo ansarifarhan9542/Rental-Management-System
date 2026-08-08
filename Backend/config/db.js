@@ -1,24 +1,52 @@
+// config/db.js
+// Shared MySQL connection pool (mysql2/promise) used by every model.
 const mysql = require('mysql2/promise');
-require('dotenv').config();
+const { db } = require('./env');
 
 const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
-    waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0
+  host: db.host,
+  port: db.port,
+  user: db.user,
+  password: db.password,
+  database: db.name,
+  waitForConnections: true,
+  connectionLimit: db.connectionLimit,
+  queueLimit: 0,
+  decimalNumbers: true, // return DECIMAL columns as JS numbers, not strings
+  namedPlaceholders: true,
 });
 
-// Test the connection
-pool.getConnection()
-    .then(connection => {
-        console.log('✅ MySQL Database connected successfully.');
-        connection.release();
-    })
-    .catch(err => {
-        console.error('❌ MySQL Connection Error:', err.message);
-    });
+// Quick helper for simple query + params (positional `?`) usage.
+async function query(sql, params = []) {
+  const [rows] = await pool.query(sql, params);
+  return rows;
+}
 
-module.exports = pool;
+// Run a callback inside a transaction. The callback receives a connection
+// that must be used for every statement in the transaction.
+async function withTransaction(callback) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await callback(conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+async function testConnection() {
+  const conn = await pool.getConnection();
+  try {
+    await conn.query('SELECT 1');
+    return true;
+  } finally {
+    conn.release();
+  }
+}
+
+module.exports = { pool, query, withTransaction, testConnection };
