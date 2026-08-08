@@ -3,6 +3,8 @@ import { Routes, Route } from "react-router-dom";
 import Home from "../pages/portal/Home";
 import Login from "../pages/auth/Login";
 import Register from "../pages/auth/Register";
+import VendorLogin from "../pages/auth/VendorLogin";
+import VendorSignUp from "../pages/auth/VendorSignUp";
 
 function Products() {
   return (
@@ -51,6 +53,10 @@ export default function AppRoutes() {
       <Route path="/login" element={<Login />} />
 
       <Route path="/register" element={<Register />} />
+
+      <Route path="/vendor/login" element={<VendorLogin />} />
+
+      <Route path="/vendor/signup" element={<VendorSignUp />} />
     </Routes>
   );
 }
