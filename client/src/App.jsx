@@ -1,35 +1,45 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import './App.css';
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 
-// Import Portal Pages (matching your folder structure)
-import ForgotPassword from './pages/auth/ForgotPassword';
-import Login from './pages/auth/Login';
-import Signup from './pages/auth/Signup';
-import Catalog from './pages/portal/Catalog';
-import Product from './pages/portal/Product';
-import Cart from './pages/portal/Cart';
-import Checkout from './pages/portal/Checkout';
-import Profile from './pages/portal/Profile';
+import Home from "./pages/portal/Home";
+import Catalog from "./pages/portal/Catalog";
 
-function App() {
+function Placeholder({ title }) {
   return (
-    <Router>
-      <Routes>
-        {/* Redirect the root URL to the Catalog for now */}
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/" element={<Navigate to="/catalog" />} />
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="text-center">
+        <h1 className="text-3xl font-bold text-slate-900">{title}</h1>
 
-        {/* Customer Portal Routes */}
-        <Route path="/catalog" element={<Catalog />} />
-        <Route path="/product" element={<Product />} />
-        <Route path="/cart" element={<Cart />} />
-        <Route path="/checkout" element={<Checkout />} />
-        <Route path="/profile" element={<Profile />} />
-      </Routes>
-    </Router>
+        <p className="mt-2 text-slate-500">
+          This page will be built next.
+        </p>
+      </div>
+    </div>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+
+        <Route path="/catalog" element={<Catalog />} />
+
+        <Route
+          path="/login"
+          element={<Placeholder title="Login" />}
+        />
+
+        <Route
+          path="/register"
+          element={<Placeholder title="Create Account" />}
+        />
+
+        <Route
+          path="*"
+          element={<Placeholder title="Page Not Found" />}
+        />
+      </Routes>
+    </BrowserRouter>
+  );
+}
