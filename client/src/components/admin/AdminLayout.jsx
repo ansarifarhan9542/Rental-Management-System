@@ -10,6 +10,8 @@ import {
   Menu,
   X,
   ChevronRight,
+  Settings,
+  Users,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 
@@ -19,6 +21,8 @@ const NAV = [
   { to: "/admin/pickups",    icon: Truck,           label: "Pickups"     },
   { to: "/admin/returns",    icon: RotateCcw,       label: "Returns"     },
   { to: "/admin/quotations", icon: FileText,        label: "Quotations"  },
+  { to: "/admin/users",      icon: Users,           label: "Users"       },
+  { to: "/admin/settings",   icon: Settings,        label: "Settings"    },
 ];
 
 export default function AdminLayout({ title, children }) {

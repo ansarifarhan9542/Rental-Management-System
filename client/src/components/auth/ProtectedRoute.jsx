@@ -1,13 +1,17 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
+const ADMIN_ROLES = ["admin", "system_admin", "store_staff"];
+
 /**
  * Wrap a route to require authentication.
- * adminOnly=true also checks the "admin" role.
+ * adminOnly=true also checks for admin/system_admin/store_staff roles.
  */
 export default function ProtectedRoute({ children, adminOnly = false }) {
-  const { isLoggedIn, isAdmin, loading } = useAuth();
+  const { isLoggedIn, user, loading } = useAuth();
   const location = useLocation();
+
+  const isAdmin = ADMIN_ROLES.includes(user?.role);
 
   if (loading) {
     return (
