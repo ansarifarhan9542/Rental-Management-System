@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import AdminLayout from "../../components/admin/AdminLayout";
 import {
   Plus,
@@ -11,28 +11,11 @@ import {
   Clock,
 } from "lucide-react";
 
-/* ─────────────────────────────────────────────────────
-   MOCK DATA  (replace with API calls)
-───────────────────────────────────────────────────── */
-const INITIAL_PRODUCTS = [
-  { id: 1, name: "Canon EOS R6 Mark II",    category: "Cameras",        price: 1200, deposit: 8500,  stock: 4, status: "Available", image: "https://images.unsplash.com/photo-1606986628253-8f8b8e4f2b7f?auto=format&fit=crop&w=120&q=80" },
-  { id: 2, name: "Sony Alpha A7 IV",        category: "Cameras",        price: 1400, deposit: 10000, stock: 2, status: "Available", image: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=120&q=80" },
-  { id: 3, name: "MacBook Pro 14-inch",     category: "Laptops",        price: 1000, deposit: 10500, stock: 3, status: "Available", image: "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=120&q=80" },
-  { id: 4, name: "Dell XPS 15",             category: "Laptops",        price: 750,  deposit: 7500,  stock: 0, status: "Rented",    image: "https://images.unsplash.com/photo-1593642702821-c8da6771f0c6?auto=format&fit=crop&w=120&q=80" },
-  { id: 5, name: "Epson PowerLite",         category: "Projectors",     price: 900,  deposit: 5000,  stock: 5, status: "Available", image: "https://images.unsplash.com/photo-1550439062-609e1531270e?auto=format&fit=crop&w=120&q=80" },
-  { id: 6, name: "JBL Professional Speaker",category: "Audio",          price: 650,  deposit: 2700,  stock: 6, status: "Available", image: "https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=120&q=80" },
-  { id: 7, name: "Shure SM58 Microphone",   category: "Audio",          price: 350,  deposit: 1500,  stock: 8, status: "Available", image: "https://images.unsplash.com/photo-1590602847861-f357a9332bbc?auto=format&fit=crop&w=120&q=80" },
-  { id: 8, name: "DeWalt Professional Drill",category: "Tools",         price: 450,  deposit: 2000,  stock: 0, status: "Maintenance", image: "https://images.unsplash.com/photo-1504148455328-c376907d081c?auto=format&fit=crop&w=120&q=80"},
-];
+import { adminListProducts, adminCreateProduct, adminUpdateProduct, adminDeleteProduct, listRentalPeriods } from "../../services/rentalServise";
+import LoadingSpinner from "../../components/shared/LoadingSpinner";
+import ErrorAlert     from "../../components/shared/ErrorAlert";
 
 const CATEGORIES = ["Cameras","Laptops","Projectors","Audio","Tools","Event Equipment"];
-const PERIODS    = [
-  { id: 1, name: "Hourly",  unit: "hour",  multiplier: 1   },
-  { id: 2, name: "Daily",   unit: "day",   multiplier: 8   },
-  { id: 3, name: "Weekly",  unit: "week",  multiplier: 48  },
-  { id: 4, name: "Monthly", unit: "month", multiplier: 160 },
-];
-
 const EMPTY_FORM = { name:"", category:"Cameras", price:"", deposit:"", stock:"", description:"", image:"" };
 
 /* ─────────────────────────────────────────────────────
@@ -117,32 +100,69 @@ function ProductModal({ product, onClose, onSave }) {
    MAIN PAGE
 ───────────────────────────────────────────────────── */
 export default function Inventory() {
-  const [products, setProducts]   = useState(INITIAL_PRODUCTS);
-  const [search, setSearch]       = useState("");
+  const [products,  setProducts]  = useState([]);
+  const [periods,   setPeriods]   = useState([]);
+  const [loading,   setLoading]   = useState(true);
+  const [error,     setError]     = useState(null);
+  const [search,    setSearch]    = useState("");
   const [catFilter, setCatFilter] = useState("All");
-  const [modal, setModal]         = useState(null); // null | "add" | product object
-  const [activeTab, setActiveTab] = useState("products"); // "products" | "periods"
+  const [modal,     setModal]     = useState(null);
+  const [activeTab, setActiveTab] = useState("products");
+  const [saving,    setSaving]    = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const [prodRes, perRes] = await Promise.all([adminListProducts(), listRentalPeriods()]);
+      setProducts(prodRes.data?.data || prodRes.data || []);
+      setPeriods(perRes.data?.data  || perRes.data  || []);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Failed to load inventory.");
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const filtered = products.filter((p) => {
-    const matchSearch = p.name.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = (p.name || "").toLowerCase().includes(search.toLowerCase());
     const matchCat    = catFilter === "All" || p.category === catFilter;
     return matchSearch && matchCat;
   });
 
-  const handleSave = (form) => {
-    if (modal === "add") {
-      setProducts((prev) => [...prev, { ...form, id: Date.now(), status: "Available" }]);
-    } else {
-      setProducts((prev) => prev.map((p) => (p.id === modal.id ? { ...modal, ...form } : p)));
-    }
-    setModal(null);
+  const handleSave = async (form) => {
+    setSaving(true);
+    try {
+      const payload = {
+        name: form.name, category: form.category,
+        base_price_per_day: Number(form.price),
+        deposit_amount: Number(form.deposit),
+        stock_qty: Number(form.stock),
+        description: form.description,
+        image_url: form.image,
+      };
+      if (modal === "add") {
+        const res = await adminCreateProduct(payload);
+        setProducts((prev) => [...prev, res.data?.data || res.data]);
+      } else {
+        const res = await adminUpdateProduct(modal.id, payload);
+        const updated = res.data?.data || res.data;
+        setProducts((prev) => prev.map((p) => (p.id === modal.id ? updated : p)));
+      }
+      setModal(null);
+    } catch { alert("Failed to save product."); }
+    finally { setSaving(false); }
   };
 
-  const handleDelete = (id) => {
-    if (confirm("Delete this product?")) {
+  const handleDelete = async (id) => {
+    if (!window.confirm("Delete this product?")) return;
+    try {
+      await adminDeleteProduct(id);
       setProducts((prev) => prev.filter((p) => p.id !== id));
-    }
+    } catch { alert("Failed to delete product."); }
   };
+
+  if (loading) return <AdminLayout title="Inventory"><LoadingSpinner text="Loading inventory…" /></AdminLayout>;
+  if (error)   return <AdminLayout title="Inventory"><ErrorAlert message={error} onRetry={load} /></AdminLayout>;
 
   return (
     <AdminLayout title="Inventory">
@@ -215,16 +235,16 @@ export default function Inventory() {
                     <tr key={p.id} className="border-b border-slate-50 hover:bg-slate-50/60 transition-colors">
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
-                          <img src={p.image} alt={p.name} className="h-10 w-10 rounded-lg object-cover bg-slate-100" />
+                          <img src={p.image_url || p.image || ""} alt={p.name} className="h-10 w-10 rounded-lg object-cover bg-slate-100" />
                           <span className="font-semibold text-slate-800">{p.name}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-500">{p.category}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-700">₹{p.price.toLocaleString()}</td>
-                      <td className="px-4 py-3 text-slate-600">₹{p.deposit.toLocaleString()}</td>
+                      <td className="px-4 py-3 font-semibold text-slate-700">₹{Number(p.base_price_per_day || p.price || 0).toLocaleString()}</td>
+                      <td className="px-4 py-3 text-slate-600">₹{Number(p.deposit_amount || p.deposit || 0).toLocaleString()}</td>
                       <td className="px-4 py-3">
-                        <span className={`font-bold ${p.stock === 0 ? "text-red-500" : "text-slate-800"}`}>
-                          {p.stock}
+                        <span className={`font-bold ${(p.stock_qty ?? p.stock ?? 0) === 0 ? "text-red-500" : "text-slate-800"}`}>
+                          {p.stock_qty ?? p.stock ?? 0}
                         </span>
                       </td>
                       <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
@@ -261,28 +281,32 @@ export default function Inventory() {
               <h2 className="text-sm font-bold text-slate-900">Rental Periods</h2>
             </div>
           </div>
+          {periods.length === 0 ? (
+            <p className="px-6 py-10 text-center text-sm text-slate-400">No rental periods configured.</p>
+          ) : (
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50">
                 <th className="px-6 py-3 text-left text-xs font-semibold uppercase text-slate-400">Name</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-400">Unit</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-400">Price Multiplier</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-400">Days</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-400">Discount</th>
               </tr>
             </thead>
             <tbody>
-              {PERIODS.map((p) => (
+              {periods.map((p) => (
                 <tr key={p.id} className="border-b border-slate-50 hover:bg-slate-50/60">
-                  <td className="px-6 py-4 font-semibold text-slate-800">{p.name}</td>
-                  <td className="px-4 py-4 capitalize text-slate-500">per {p.unit}</td>
+                  <td className="px-6 py-4 font-semibold text-slate-800">{p.name || p.label}</td>
+                  <td className="px-4 py-4 text-slate-500">{p.duration_days || p.days || "—"} days</td>
                   <td className="px-4 py-4">
                     <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                      ×{p.multiplier}
+                      {p.discount_rate ? `${(p.discount_rate * 100).toFixed(0)}% off` : "No discount"}
                     </span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          )}
         </div>
       )}
 

@@ -1,129 +1,107 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import AdminLayout from "../../components/admin/AdminLayout";
 import {
-  Plus,
-  Search,
-  FileText,
-  Check,
-  X,
-  ChevronDown,
-  Download,
-  Send,
+  Plus, Search, FileText, Check, X, ChevronDown, Download, Send,
 } from "lucide-react";
+import {
+  listQuotations, createQuotation, confirmQuotation,
+  updateQuotationStatus, downloadQuotationPdf, adminListProducts,
+} from "../../services/rentalServise";
+import LoadingSpinner from "../../components/shared/LoadingSpinner";
+import ErrorAlert from "../../components/shared/ErrorAlert";
 
 /* ─────────────────────────────────────────────────────
-   MOCK DATA
+   STATUS STYLES
 ───────────────────────────────────────────────────── */
-const PRODUCTS_CATALOG = [
-  { id: 1, name: "Canon EOS R6 Mark II",     price: 1200, deposit: 8500  },
-  { id: 2, name: "Sony Alpha A7 IV",          price: 1400, deposit: 10000 },
-  { id: 3, name: "MacBook Pro 14-inch",       price: 1000, deposit: 10500 },
-  { id: 4, name: "Epson PowerLite Projector", price: 900,  deposit: 5000  },
-  { id: 5, name: "JBL Professional Speaker",  price: 650,  deposit: 2700  },
-  { id: 6, name: "Shure SM58 Microphone",     price: 350,  deposit: 1500  },
-  { id: 7, name: "GoPro HERO 12",             price: 600,  deposit: 3000  },
-  { id: 8, name: "Portable PA System",        price: 950,  deposit: 4500  },
-];
-
-const INITIAL_QUOTATIONS = [
-  { id: "QUO-001", clientName: "Ravi Events Pvt Ltd", clientEmail: "ravi@events.com", product: "Portable PA System", days: 3, subtotal: 2850, deposit: 4500, status: "Sent",      createdAt: "Aug 7, 2026" },
-  { id: "QUO-002", clientName: "Meera Photography",   clientEmail: "meera@photo.in",  product: "Canon EOS R6 Mark II", days: 5, subtotal: 6000, deposit: 8500, status: "Draft",     createdAt: "Aug 8, 2026" },
-  { id: "QUO-003", clientName: "TechConnect Inc.",    clientEmail: "hr@techconnect.io",product: "MacBook Pro 14-inch", days: 7, subtotal: 7000, deposit: 10500,status: "Confirmed",  createdAt: "Aug 5, 2026" },
-  { id: "QUO-004", clientName: "Vivek Films",         clientEmail: "vivek@films.net", product: "Sony Alpha A7 IV", days: 2, subtotal: 2800, deposit: 10000,status: "Expired",    createdAt: "Jul 29, 2026" },
-  { id: "QUO-005", clientName: "Alpha AV Solutions",  clientEmail: "ops@alphaav.com", product: "Epson PowerLite Projector", days: 4, subtotal: 3600, deposit: 5000, status: "Cancelled", createdAt: "Jul 30, 2026" },
-];
-
 const STATUS_STYLE = {
-  Draft:     "bg-slate-100 text-slate-600",
-  Sent:      "bg-blue-100 text-blue-700",
+  Draft: "bg-slate-100 text-slate-600",
+  Sent: "bg-blue-100 text-blue-700",
   Confirmed: "bg-green-100 text-green-700",
-  Expired:   "bg-amber-100 text-amber-700",
+  Expired: "bg-amber-100 text-amber-700",
   Cancelled: "bg-red-100 text-red-700",
 };
 
-const STATUSES = ["Draft","Sent","Expired","Cancelled"];
+const STATUSES = ["Draft", "Sent", "Expired", "Cancelled"];
 
 const EMPTY_FORM = {
   clientName: "", clientEmail: "", clientPhone: "",
-  productId: "1", days: "1",
+  productId: "", days: "1",
 };
 
 /* ─────────────────────────────────────────────────────
    CREATE QUOTATION MODAL
 ───────────────────────────────────────────────────── */
-function CreateModal({ onClose, onSave }) {
-  const [form, setForm] = useState(EMPTY_FORM);
+function CreateModal({ products, onClose, onSave, saving }) {
+  const [form, setForm] = useState({ ...EMPTY_FORM, productId: products[0]?.id || "" });
   const handle = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
-  const selected = PRODUCTS_CATALOG.find((p) => p.id === Number(form.productId)) || PRODUCTS_CATALOG[0];
-  const subtotal = selected.price * Number(form.days || 1);
-  const total    = subtotal + selected.deposit;
+  const selected = products.find((p) => String(p.id) === String(form.productId)) || products[0] || {};
+  const price = Number(selected.base_price_per_day || selected.price || 0);
+  const deposit = Number(selected.deposit_amount || selected.deposit || 0);
+  const subtotal = price * Number(form.days || 1);
+  const total = subtotal + deposit;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <h3 className="text-lg font-bold text-slate-900">Create Quotation</h3>
+          <div className="flex items-center gap-2">
+            <FileText size={18} className="text-indigo-600" />
+            <h3 className="text-lg font-bold text-slate-900">Create Quotation</h3>
+          </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
         </div>
-
         <div className="grid gap-4 p-6 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-slate-400">Client Name *</label>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Client Name *</label>
             <input name="clientName" value={form.clientName} onChange={handle} placeholder="e.g. Ravi Events Pvt Ltd"
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-300" />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-slate-400">Email</label>
-            <input name="clientEmail" type="email" value={form.clientEmail} onChange={handle} placeholder="client@email.com"
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Client Email</label>
+            <input name="clientEmail" type="email" value={form.clientEmail} onChange={handle}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-300" />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-slate-400">Phone</label>
-            <input name="clientPhone" value={form.clientPhone} onChange={handle} placeholder="9876543210"
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Client Phone</label>
+            <input name="clientPhone" value={form.clientPhone} onChange={handle}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-300" />
           </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-slate-400">Product</label>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Product *</label>
             <select name="productId" value={form.productId} onChange={handle}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-300">
-              {PRODUCTS_CATALOG.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — ₹{p.price.toLocaleString()}/day
-                </option>
-              ))}
+              {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase text-slate-400">Rental Days</label>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">Rental Days *</label>
             <input name="days" type="number" min="1" value={form.days} onChange={handle}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-300" />
           </div>
-
-          {/* Summary */}
-          <div className="sm:col-span-2 rounded-xl bg-indigo-50 p-4 space-y-1.5 text-sm">
-            <div className="flex justify-between text-slate-600">
-              <span>Rental Subtotal</span>
-              <span className="font-semibold text-slate-800">₹{subtotal.toLocaleString()}</span>
+          <div className="sm:col-span-2 rounded-xl bg-indigo-50 border border-indigo-200 px-4 py-3">
+            <div className="flex justify-between text-sm">
+              <span className="text-indigo-600 font-medium">Subtotal</span>
+              <span className="font-bold text-indigo-900">₹{subtotal.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Security Deposit</span>
-              <span className="font-semibold text-slate-800">₹{selected.deposit.toLocaleString()}</span>
+            <div className="flex justify-between text-sm mt-1">
+              <span className="text-indigo-600 font-medium">Security Deposit</span>
+              <span className="font-bold text-indigo-900">₹{deposit.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between border-t border-indigo-200 pt-2 font-bold text-indigo-900">
-              <span>Total</span>
-              <span>₹{total.toLocaleString()}</span>
+            <div className="flex justify-between border-t border-indigo-200 pt-2 mt-2 text-sm">
+              <span className="font-bold text-indigo-800">Total Estimate</span>
+              <span className="font-extrabold text-indigo-700">₹{total.toLocaleString()}</span>
             </div>
           </div>
         </div>
-
         <div className="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
           <button onClick={onClose} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
           <button
-            onClick={() => onSave({ ...form, selected, subtotal, total })}
-            className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition"
+            onClick={() => onSave({ ...form, selected, subtotal, deposit, total })}
+            disabled={!form.clientName || !form.productId || saving}
+            className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
           >
-            Create Quotation
+            {saving ? "Creating…" : "Create Quotation"}
           </button>
         </div>
       </div>
@@ -135,41 +113,107 @@ function CreateModal({ onClose, onSave }) {
    MAIN PAGE
 ───────────────────────────────────────────────────── */
 export default function Quotations() {
-  const [quotations, setQuotations] = useState(INITIAL_QUOTATIONS);
-  const [search, setSearch]         = useState("");
-  const [filter, setFilter]         = useState("All");
-  const [modal, setModal]           = useState(false);
+  const [quotations, setQuotations] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [modal, setModal] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(null); // id of quotation being confirmed
 
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const [qRes, pRes] = await Promise.all([listQuotations(), adminListProducts()]);
+      setQuotations(qRes.data?.data || qRes.data || []);
+      setProducts(pRes.data?.data || pRes.data || []);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Failed to load quotations.");
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  /* ── Handlers ─────────────────────────────────────── */
+  const handleCreate = async (form) => {
+    setSaving(true);
+    try {
+      const selected = products.find((p) => String(p.id) === String(form.productId));
+      const pricePerDay = Number(selected?.base_price_per_day || selected?.price || 0);
+      const payload = {
+        clientName: form.clientName,
+        clientEmail: form.clientEmail || undefined,
+        clientPhone: form.clientPhone || undefined,
+        items: [{
+          productId: Number(form.productId),
+          rentalPeriodId: null,
+          quantity: 1,
+          startDate: new Date().toISOString().slice(0, 10),
+          endDate: (() => {
+            const d = new Date();
+            d.setDate(d.getDate() + Number(form.days || 1));
+            return d.toISOString().slice(0, 10);
+          })(),
+          pricePerDay,
+        }],
+      };
+      const res = await createQuotation(payload);
+      const created = res.data?.data || res.data;
+      setQuotations((prev) => [created, ...prev]);
+      setModal(false);
+    } catch (err) {
+      alert(err?.response?.data?.message || "Failed to create quotation.");
+    } finally { setSaving(false); }
+  };
+
+  const handleConfirm = async (id) => {
+    setConfirming(id);
+    try {
+      await confirmQuotation(id, { deliveryMode: "pickup", paymentMethod: "cash" });
+      setQuotations((prev) => prev.map((q) => (String(q.id) === String(id) ? { ...q, status: "Confirmed" } : q)));
+      alert(`✅ Quotation #${id} confirmed! Order and invoice created.`);
+    } catch (err) {
+      alert(err?.response?.data?.message || "Failed to confirm quotation.");
+    } finally { setConfirming(null); }
+  };
+
+  const handleStatusChange = async (id, status) => {
+    // Optimistic update
+    setQuotations((prev) => prev.map((q) => (String(q.id) === String(id) ? { ...q, status } : q)));
+    try {
+      await updateQuotationStatus(id, status);
+    } catch (err) {
+      // Revert on failure
+      load();
+      alert(err?.response?.data?.message || "Failed to update status.");
+    }
+  };
+
+  const handleDownloadPdf = async (id) => {
+    try {
+      const res = await downloadQuotationPdf(id);
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = `quotation-${id}.pdf`; a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      alert("PDF download failed. Please try again.");
+    }
+  };
+
+  /* ── Filtered list ───────────────────────────────── */
   const filtered = quotations.filter((q) => {
-    const matchSearch = q.clientName.toLowerCase().includes(search.toLowerCase()) || q.id.includes(search.toUpperCase());
+    const name = q.client_name || q.clientName || "";
+    const qid = String(q.id || "");
+    const matchSearch = name.toLowerCase().includes(search.toLowerCase()) || qid.includes(search);
     const matchFilter = filter === "All" || q.status === filter;
     return matchSearch && matchFilter;
   });
 
-  const handleCreate = (form) => {
-    const newQ = {
-      id: `QUO-${String(quotations.length + 1).padStart(3, "0")}`,
-      clientName: form.clientName,
-      clientEmail: form.clientEmail,
-      product: form.selected.name,
-      days: Number(form.days),
-      subtotal: form.subtotal,
-      deposit: form.selected.deposit,
-      status: "Draft",
-      createdAt: "Today",
-    };
-    setQuotations((prev) => [newQ, ...prev]);
-    setModal(false);
-  };
-
-  const handleConfirm = (id) => {
-    setQuotations((prev) => prev.map((q) => (q.id === id ? { ...q, status: "Confirmed" } : q)));
-    alert(`✅ Quotation ${id} confirmed! An order and invoice have been created.`);
-  };
-
-  const handleStatusChange = (id, status) => {
-    setQuotations((prev) => prev.map((q) => (q.id === id ? { ...q, status } : q)));
-  };
+  if (loading) return <AdminLayout title="Quotations"><LoadingSpinner text="Loading quotations…" /></AdminLayout>;
+  if (error) return <AdminLayout title="Quotations"><ErrorAlert message={error} onRetry={load} /></AdminLayout>;
 
   return (
     <AdminLayout title="Quotations">
@@ -198,7 +242,7 @@ export default function Quotations() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by client name or QUO-ID..."
+            placeholder="Search by client name or ID..."
             className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-indigo-300"
           />
         </div>
@@ -228,66 +272,74 @@ export default function Quotations() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((q) => (
-                <tr key={q.id} className="border-b border-slate-50 hover:bg-slate-50/60 transition-colors">
-                  <td className="px-5 py-3.5 font-semibold text-indigo-600">{q.id}</td>
-                  <td className="px-4 py-3.5">
-                    <p className="font-semibold text-slate-800">{q.clientName}</p>
-                    <p className="text-xs text-slate-400">{q.createdAt}</p>
-                  </td>
-                  <td className="px-4 py-3.5 text-slate-600 max-w-[160px] truncate">{q.product}</td>
-                  <td className="px-4 py-3.5 text-slate-600">{q.days}d</td>
-                  <td className="px-4 py-3.5 font-semibold text-slate-700">₹{q.subtotal.toLocaleString()}</td>
-                  <td className="px-4 py-3.5 text-slate-600">₹{q.deposit.toLocaleString()}</td>
-                  <td className="px-4 py-3.5">
-                    {q.status === "Confirmed" || q.status === "Cancelled" ? (
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[q.status]}`}>
-                        {q.status}
-                      </span>
-                    ) : (
-                      <div className="relative inline-block">
-                        <select
-                          value={q.status}
-                          onChange={(e) => handleStatusChange(q.id, e.target.value)}
-                          className={`appearance-none rounded-full px-2.5 py-0.5 pr-6 text-xs font-semibold outline-none cursor-pointer ${STATUS_STYLE[q.status]}`}
-                        >
-                          {STATUSES.map((s) => <option key={s}>{s}</option>)}
-                        </select>
-                        <ChevronDown size={10} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 opacity-60" />
+              {filtered.map((q) => {
+                const clientName = q.client_name || q.clientName || "—";
+                const product = q.product_name || q.product || "—";
+                const days = q.rental_days || q.days || "—";
+                const subtotal = Number(q.subtotal || 0);
+                const deposit = Number(q.deposit_amount || q.deposit || 0);
+                const createdAt = q.created_at
+                  ? new Date(q.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                  : q.createdAt || "";
+                return (
+                  <tr key={q.id} className="border-b border-slate-50 hover:bg-slate-50/60 transition-colors">
+                    <td className="px-5 py-3.5 font-semibold text-indigo-600">#{q.id}</td>
+                    <td className="px-4 py-3.5">
+                      <p className="font-semibold text-slate-800">{clientName}</p>
+                      <p className="text-xs text-slate-400">{createdAt}</p>
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-600 max-w-[160px] truncate">{product}</td>
+                    <td className="px-4 py-3.5 text-slate-600">{days}d</td>
+                    <td className="px-4 py-3.5 font-semibold text-slate-700">₹{subtotal.toLocaleString()}</td>
+                    <td className="px-4 py-3.5 text-slate-600">₹{deposit.toLocaleString()}</td>
+                    <td className="px-4 py-3.5">
+                      {q.status === "Confirmed" || q.status === "Cancelled" ? (
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[q.status]}`}>
+                          {q.status}
+                        </span>
+                      ) : (
+                        <div className="relative inline-block">
+                          <select
+                            value={q.status}
+                            onChange={(e) => handleStatusChange(q.id, e.target.value)}
+                            className={`appearance-none rounded-full px-2.5 py-0.5 pr-6 text-xs font-semibold outline-none cursor-pointer ${STATUS_STYLE[q.status]}`}
+                          >
+                            {STATUSES.map((s) => <option key={s}>{s}</option>)}
+                          </select>
+                          <ChevronDown size={10} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 opacity-60" />
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-1.5">
+                        {!["Confirmed", "Cancelled", "Expired"].includes(q.status) && (
+                          <button
+                            onClick={() => handleConfirm(q.id)}
+                            disabled={confirming === q.id}
+                            title="Confirm quotation"
+                            className="flex items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-green-700 transition disabled:opacity-50"
+                          >
+                            <Check size={12} /> {confirming === q.id ? "…" : "Confirm"}
+                          </button>
+                        )}
+                        {q.status !== "Cancelled" && (
+                          <button title="Send to client"
+                            className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition">
+                            <Send size={13} />
+                          </button>
+                        )}
+                        <button onClick={() => handleDownloadPdf(q.id)} title="Download PDF"
+                          className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:bg-slate-100 transition">
+                          <Download size={13} />
+                        </button>
                       </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-1.5">
-                      {!["Confirmed","Cancelled","Expired"].includes(q.status) && (
-                        <button
-                          onClick={() => handleConfirm(q.id)}
-                          title="Confirm quotation"
-                          className="flex items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-green-700 transition"
-                        >
-                          <Check size={12} /> Confirm
-                        </button>
-                      )}
-                      {q.status !== "Cancelled" && (
-                        <button
-                          title="Send to client"
-                          className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600 transition"
-                        >
-                          <Send size={13} />
-                        </button>
-                      )}
-                      <button
-                        title="Download PDF"
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-400 hover:bg-slate-100 transition"
-                      >
-                        <Download size={13} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                );
+              })}
               {filtered.length === 0 && (
-                <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400">No quotations found</td></tr>
+                <tr><td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400">
+                </td></tr>
               )}
             </tbody>
           </table>
@@ -295,7 +347,12 @@ export default function Quotations() {
       </div>
 
       {modal && (
-        <CreateModal onClose={() => setModal(false)} onSave={handleCreate} />
+        <CreateModal
+          products={products}
+          onClose={() => setModal(false)}
+          onSave={handleCreate}
+          saving={saving}
+        />
       )}
     </AdminLayout>
   );

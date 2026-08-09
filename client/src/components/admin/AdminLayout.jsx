@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Package,
@@ -11,6 +11,7 @@ import {
   X,
   ChevronRight,
 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 
 const NAV = [
   { to: "/admin",            icon: LayoutDashboard, label: "Dashboard"   },
@@ -21,8 +22,19 @@ const NAV = [
 ];
 
 export default function AdminLayout({ title, children }) {
-  const location = useLocation();
+  const location  = useLocation();
+  const navigate  = useNavigate();
+  const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    navigate("/admin/login");
+  };
+
+  const initials = user?.name
+    ? user.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()
+    : "A";
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -82,24 +94,24 @@ export default function AdminLayout({ title, children }) {
           })}
         </nav>
 
-        {/* Bottom */}
+        {/* Bottom — user info + logout */}
         <div className="border-t border-indigo-800 p-4">
           <div className="mb-3 flex items-center gap-3 px-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-700 text-sm font-bold text-white">
-              A
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">
+              {initials}
             </div>
-            <div>
-              <p className="text-sm font-semibold text-white">Admin</p>
-              <p className="text-xs text-indigo-400">admin@rentify.com</p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-white">{user?.name || "Admin"}</p>
+              <p className="truncate text-xs text-indigo-400">{user?.email || "admin@rentify.com"}</p>
             </div>
           </div>
-          <Link
-            to="/login"
-            className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-indigo-300 hover:bg-indigo-800 hover:text-white transition"
+          <button
+            onClick={handleLogout}
+            className="flex w-full items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-indigo-300 hover:bg-indigo-800 hover:text-white transition"
           >
             <LogOut size={16} />
             Logout
-          </Link>
+          </button>
         </div>
       </aside>
 
@@ -117,8 +129,14 @@ export default function AdminLayout({ title, children }) {
           <h1 className="text-xl font-bold text-slate-900">{title}</h1>
           <div className="ml-auto flex items-center gap-3">
             <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
-              Live
+              ● Live
             </span>
+            <Link
+              to="/"
+              className="text-xs font-semibold text-indigo-600 hover:underline"
+            >
+              View Portal →
+            </Link>
           </div>
         </header>
 

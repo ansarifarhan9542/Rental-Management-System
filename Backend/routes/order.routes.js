@@ -25,6 +25,8 @@ router.get('/', authenticate, authorize(...ADMIN_ROLES), orders.listAllOrders);
 
 // ---- In-store quotations (QUO-01..05) — admin only ----
 router.post('/quotations', authenticate, authorize(...ADMIN_ROLES), orders.createQuotation);
+// Both /quotations and /quotations/list work (frontend calls /quotations)
+router.get('/quotations', authenticate, authorize(...ADMIN_ROLES), orders.listQuotations);
 router.get('/quotations/list', authenticate, authorize(...ADMIN_ROLES), orders.listQuotations);
 router.get('/quotations/:id', authenticate, authorize(...ADMIN_ROLES), orders.getQuotation);
 router.patch('/quotations/:id/status', authenticate, authorize(...ADMIN_ROLES), orders.updateQuotationStatus);

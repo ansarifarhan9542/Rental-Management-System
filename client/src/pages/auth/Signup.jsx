@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, User, Phone, Eye, EyeOff, ShieldCheck, Boxes, Calendar, RotateCcw } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 function Signup() {
   const navigate = useNavigate();
+  const { register } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [form, setForm] = useState({
@@ -38,11 +40,15 @@ function Signup() {
 
     setLoading(true);
     try {
-      // TODO: await signup(form);
-      await new Promise((r) => setTimeout(r, 700));
+      await register({
+        name:     `${form.firstName} ${form.lastName}`.trim(),
+        email:    form.email,
+        phone:    form.phone,
+        password: form.password,
+      });
       navigate('/catalog');
     } catch (err) {
-      setError(err.message || 'Something went wrong');
+      setError(err?.response?.data?.message || err.message || 'Something went wrong');
     } finally {
       setLoading(false);
     }
