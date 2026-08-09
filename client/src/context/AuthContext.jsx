@@ -25,7 +25,9 @@ export function AuthProvider({ children }) {
   /* ── Login ────────────────────────────────────── */
   const login = useCallback(async (email, password) => {
     const res = await apiLogin({ email, password });
-    const { token: tk, user: u } = res.data?.data || res.data;
+    const payload = res.data?.data || res.data;
+    const tk = payload.accessToken || payload.token;
+    const u  = payload.user;
     localStorage.setItem("accessToken", tk);
     localStorage.setItem("user", JSON.stringify(u));
     setToken(tk);
@@ -37,10 +39,11 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (data) => {
     const res = await apiRegister(data);
     const payload = res.data?.data || res.data;
-    if (payload?.token) {
-      localStorage.setItem("accessToken", payload.token);
+    const tk = payload?.accessToken || payload?.token;
+    if (tk) {
+      localStorage.setItem("accessToken", tk);
       localStorage.setItem("user", JSON.stringify(payload.user));
-      setToken(payload.token);
+      setToken(tk);
       setUser(payload.user);
     }
     return payload;

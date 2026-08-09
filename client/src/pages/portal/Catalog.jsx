@@ -10,11 +10,14 @@ import {
   Package,
 } from "lucide-react";
 import { getCatalog } from "../../services/rentalServise";
+import Navbar from "../../components/Home/Navbar";
+import Footer from "../../components/Home/Footer";
 import LoadingSpinner from "../../components/shared/LoadingSpinner";
 import ErrorAlert     from "../../components/shared/ErrorAlert";
+import { products as STATIC_PRODUCTS, categories as STATIC_CATS } from "../../data/homeData";
 
 const FALLBACK_CATEGORIES = [
-  "All Categories","Cameras","Laptops","Projectors","Audio","Tools","Event Equipment",
+  "All Categories","Cars & Bikes","Electronics","Laptops","Cameras","Projectors","Audio","Tools","Furniture","Gaming","Home Appliances","Outdoor","Event Equipment",
 ];
 
 
@@ -38,31 +41,42 @@ export default function Catalog() {
     setLoading(true);
     setError(null);
     try {
+      // Backend reads req.query.q — send `q` not `search`
       const params = {};
-      if (searchParams.get("search"))    params.search    = searchParams.get("search");
+      if (searchParams.get("search"))    params.q         = searchParams.get("search");
       if (searchParams.get("category") && searchParams.get("category") !== "All Categories")
-        params.category = searchParams.get("category");
+        params.categoryId = searchParams.get("category");
       if (searchParams.get("startDate")) params.startDate = searchParams.get("startDate");
       if (searchParams.get("endDate"))   params.endDate   = searchParams.get("endDate");
 
       const res  = await getCatalog(params);
       const data = res.data?.data || res.data || [];
       const list = Array.isArray(data) ? data : data.products || [];
-      setProducts(list);
 
-      // Derive unique categories from returned products
-      if (!searchParams.get("category") && !searchParams.get("search")) {
-        const cats = [...new Set(list.map((p) => p.category).filter(Boolean))];
-        if (cats.length > 0) setCategories(["All Categories", ...cats]);
+      if (list.length === 0 && !searchParams.get("search") && !searchParams.get("category")) {
+        // API returned empty with no filters — use static fallback
+        setProducts(STATIC_PRODUCTS);
+        setCategories(FALLBACK_CATEGORIES);
+      } else {
+        setProducts(list);
+        // Derive unique categories from returned products
+        if (!searchParams.get("category") && !searchParams.get("search")) {
+          const cats = [...new Set(list.map((p) => p.category).filter(Boolean))];
+          if (cats.length > 0) setCategories(["All Categories", ...cats]);
+        }
       }
     } catch (err) {
-      setError(err?.response?.data?.message || "Failed to load products.");
+      // On error fall back to static data so catalog is never completely broken
+      setProducts(STATIC_PRODUCTS);
+      setCategories(FALLBACK_CATEGORIES);
+      setError(null); // Don't show error banner when we have fallback
     } finally {
       setLoading(false);
     }
   }, [searchParams]);
 
   useEffect(() => { fetchProducts(); }, [fetchProducts]);
+
 
   /* ── Search handler ─────────────────────────────── */
   function handleSearch(e) {
@@ -84,26 +98,7 @@ export default function Catalog() {
     <div className="min-h-screen bg-slate-50">
 
       {/* ── Navbar ─────────────────────────── */}
-      <nav className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-lg font-bold text-white">R</div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">Rentify</h1>
-              <p className="text-xs text-slate-500">Rent. Use. Return.</p>
-            </div>
-          </Link>
-          <div className="hidden items-center gap-8 md:flex">
-            <Link to="/"        className="text-sm font-medium text-slate-600 hover:text-indigo-600">Home</Link>
-            <Link to="/catalog" className="text-sm font-semibold text-indigo-600">Browse Products</Link>
-            <Link to="/cart"    className="text-sm font-medium text-slate-600 hover:text-indigo-600">Cart</Link>
-            <Link to="/login"   className="text-sm font-medium text-slate-600 hover:text-indigo-600">Login</Link>
-            <Link to="/register" className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
-              Create Account
-            </Link>
-          </div>
-        </div>
-      </nav>
+      <Navbar />
 
       {/* ── Header ──────────────────────────── */}
       <section className="bg-white border-b border-slate-200">
@@ -272,12 +267,7 @@ export default function Catalog() {
         )}
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-8 text-center sm:px-6 lg:px-8">
-          <p className="text-sm text-slate-500">© 2026 Rentify. Equipment rental made simple.</p>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

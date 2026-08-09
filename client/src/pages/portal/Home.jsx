@@ -6,6 +6,7 @@ import Hero            from "../../components/Home/Hero";
 import Categories      from "../../components/Home/Categories";
 import PopularProducts from "../../components/Home/PopularProducts";
 import HowItWorks      from "../../components/Home/HowItWorks";
+import Benefits        from "../../components/Home/Benefits";
 import Footer          from "../../components/Home/Footer";
 
 import { getCatalog } from "../../services/rentalServise";
@@ -155,6 +156,8 @@ export default function Home() {
       />
 
       <HowItWorks />
+
+      <Benefits />
 
       <Footer />
     </div>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import {
   User, Package, MapPin, CreditCard, Camera, Edit3,
   Save, Plus, Trash2, Lock, Eye, EyeOff, ChevronRight,
@@ -102,6 +102,12 @@ function OrdersTab() {
               </div>
             </div>
             <div className="mt-3 flex gap-2">
+              <Link
+                to={`/orders/${o.id}`}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+              >
+                View Details
+              </Link>
               {(status === "Returned" || status === "Confirmed") && o.invoice_id && (
                 <button
                   onClick={() => handleDownload(o.invoice_id)}

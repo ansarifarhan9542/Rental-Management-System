@@ -1,12 +1,13 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 // Portal pages
-import Home      from "./pages/portal/Home";
-import Catalog   from "./pages/portal/Catalog";
-import Product   from "./pages/portal/Product";
-import Cart      from "./pages/portal/Cart";
-import Checkout  from "./pages/portal/Checkout";
-import Profile   from "./pages/portal/Profile";
+import Home        from "./pages/portal/Home";
+import Catalog     from "./pages/portal/Catalog";
+import Product     from "./pages/portal/Product";
+import Cart        from "./pages/portal/Cart";
+import Checkout    from "./pages/portal/Checkout";
+import Profile     from "./pages/portal/Profile";
+import OrderDetail from "./pages/portal/OrderDetail";
 
 // Auth pages
 import Login          from "./pages/auth/Login";
@@ -16,11 +17,13 @@ import VendorLogin    from "./pages/auth/VendorLogin";
 import VendorSignUp   from "./pages/auth/VendorSignUp";
 
 // Admin pages
-import Dashboard   from "./pages/admin/Dashboard";
-import Inventory   from "./pages/admin/Inventory";
-import Pickups     from "./pages/admin/Pickups";
-import Returns     from "./pages/admin/Returns";
-import Quotations  from "./pages/admin/Quotations";
+import Dashboard     from "./pages/admin/Dashboard";
+import Inventory     from "./pages/admin/Inventory";
+import Pickups       from "./pages/admin/Pickups";
+import Returns       from "./pages/admin/Returns";
+import Quotations    from "./pages/admin/Quotations";
+import AdminSettings from "./pages/admin/Settings";
+import AdminUsers    from "./pages/admin/Users";
 
 // Route guards
 import ProtectedRoute from "./components/auth/ProtectedRoute";
@@ -46,10 +49,10 @@ export default function App() {
         {/* =====================
             PUBLIC PORTAL
         ===================== */}
-        <Route path="/"              element={<Home />} />
-        <Route path="/catalog"       element={<Catalog />} />
-        <Route path="/product/:id"   element={<Product />} />
-        <Route path="/cart"          element={<Cart />} />
+        <Route path="/"            element={<Home />} />
+        <Route path="/catalog"     element={<Catalog />} />
+        <Route path="/product/:id" element={<Product />} />
+        <Route path="/cart"        element={<Cart />} />
 
         {/* =====================
             AUTHENTICATED PORTAL
@@ -59,6 +62,9 @@ export default function App() {
         } />
         <Route path="/profile" element={
           <ProtectedRoute><Profile /></ProtectedRoute>
+        } />
+        <Route path="/orders/:id" element={
+          <ProtectedRoute><OrderDetail /></ProtectedRoute>
         } />
 
         {/* =====================
@@ -88,6 +94,12 @@ export default function App() {
         } />
         <Route path="/admin/quotations" element={
           <ProtectedRoute adminOnly><Quotations /></ProtectedRoute>
+        } />
+        <Route path="/admin/settings" element={
+          <ProtectedRoute adminOnly><AdminSettings /></ProtectedRoute>
+        } />
+        <Route path="/admin/users" element={
+          <ProtectedRoute adminOnly><AdminUsers /></ProtectedRoute>
         } />
 
         {/* =====================
