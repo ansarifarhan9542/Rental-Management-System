@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
-import AuthLayout  from "../../components/auth/AuthLayout";
-import AuthInput   from "../../components/auth/AuthInput";
-import AuthButton  from "../../components/auth/AuthButton";
+import AuthLayout from "../../components/auth/AuthLayout";
+import AuthInput from "../../components/auth/AuthInput";
+import AuthButton from "../../components/auth/AuthButton";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -12,8 +12,8 @@ export default function Login() {
   const { login } = useAuth();
 
   const [formData, setFormData] = useState({ email: "", password: "" });
-  const [error, setError]       = useState("");
-  const [loading, setLoading]   = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -59,7 +59,7 @@ export default function Login() {
         <AuthInput
           label="Email Address"
           name="email"
-          type="email"
+          // type="email"
           placeholder="you@example.com"
           value={formData.email}
           onChange={handleChange}

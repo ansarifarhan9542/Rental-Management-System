@@ -4,8 +4,8 @@ import { login as apiLogin, register as apiRegister, getMe } from "../services/r
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser]     = useState(null);
-  const [token, setToken]   = useState(() => localStorage.getItem("accessToken"));
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(() => localStorage.getItem("accessToken"));
   const [loading, setLoading] = useState(true);
 
   /* ── Restore session on mount ─────────────────── */
@@ -26,8 +26,9 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     const res = await apiLogin({ email, password });
     const payload = res.data?.data || res.data;
+    console.log("Payload:", payload);
     const tk = payload.accessToken || payload.token;
-    const u  = payload.user;
+    const u = payload.user;
     localStorage.setItem("accessToken", tk);
     localStorage.setItem("user", JSON.stringify(u));
     setToken(tk);
@@ -57,7 +58,7 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
-  const isAdmin  = user?.role === "admin";
+  const isAdmin = user?.role === "admin";
   const isLoggedIn = !!token && !!user;
 
   return (
