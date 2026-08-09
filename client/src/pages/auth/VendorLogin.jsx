@@ -1,48 +1,39 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 
-import AuthLayout from "../../components/auth/AuthLayout";
-import AuthInput from "../../components/auth/AuthInput";
-import AuthButton from "../../components/auth/AuthButton";
-import { vendorLogin } from "../../services/authServices";
+import AuthLayout  from "../../components/auth/AuthLayout";
+import AuthInput   from "../../components/auth/AuthInput";
+import AuthButton  from "../../components/auth/AuthButton";
 
 export default function VendorLogin() {
   const navigate = useNavigate();
+  const { login } = useAuth();
 
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
-
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({ email: "", password: "" });
+  const [error, setError]       = useState("");
+  const [loading, setLoading]   = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-
-    setFormData((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-
+    setFormData((prev) => ({ ...prev, [name]: value }));
     setError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
     if (!formData.email || !formData.password) {
       setError("Please enter your email and password.");
       return;
     }
-
     setLoading(true);
-
     try {
-      // Backend call — adjust the response shape to match your API.
-      await vendorLogin(formData);
-
-      navigate("/vendor/dashboard");
+      const user = await login(formData.email, formData.password);
+      if (user?.role === "admin") {
+        navigate("/admin", { replace: true });
+      } else {
+        setError("Access denied. This login is for admin/staff only.");
+      }
     } catch (err) {
       setError(
         err?.response?.data?.message ||
@@ -55,26 +46,23 @@ export default function VendorLogin() {
 
   return (
     <AuthLayout
-      title="Vendor Sign In"
-      description="Sign in to manage your rental inventory, pickups, and returns."
+      title="Admin Sign In"
+      description="Sign in to manage rentals, inventory, pickups and returns."
       footer={
         <>
-          New vendor?{" "}
-          <Link
-            to="/vendor/signup"
-            className="font-bold text-indigo-600 hover:text-indigo-800"
-          >
-            Create a vendor account
+          Are you a customer?{" "}
+          <Link to="/login" className="font-bold text-indigo-600 hover:text-indigo-800">
+            Go to customer login
           </Link>
         </>
       }
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <AuthInput
-          label="Business Email"
+          label="Admin Email"
           name="email"
           type="email"
-          placeholder="you@yourbusiness.com"
+          placeholder="admin@rentify.com"
           value={formData.email}
           onChange={handleChange}
           autoComplete="email"
@@ -90,10 +78,9 @@ export default function VendorLogin() {
             onChange={handleChange}
             autoComplete="current-password"
           />
-
           <div className="mt-2 text-right">
             <Link
-              to="/vendor/forgot-password"
+              to="/forgot-password"
               className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
             >
               Forgot password?
@@ -108,16 +95,9 @@ export default function VendorLogin() {
         )}
 
         <AuthButton disabled={loading}>
-          {loading ? "Signing in..." : "Sign In"}
+          {loading ? "Signing in…" : "Sign In as Admin"}
         </AuthButton>
       </form>
-
-      <div className="mt-6 text-center text-xs text-slate-400">
-        Are you a customer?{" "}
-        <Link to="/login" className="font-semibold text-indigo-600 hover:text-indigo-800">
-          Go to customer login
-        </Link>
-      </div>
     </AuthLayout>
   );
 }

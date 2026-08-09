@@ -1,19 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import AdminLayout from "../../components/admin/AdminLayout";
-import { Calendar, CheckSquare, Scan, X, Check, Clock } from "lucide-react";
+import { Calendar, CheckSquare, Scan, X, Check, Clock, RefreshCw } from "lucide-react";
+import { getPickupSchedule, confirmPickup } from "../../services/rentalServise";
+import LoadingSpinner from "../../components/shared/LoadingSpinner";
+import ErrorAlert     from "../../components/shared/ErrorAlert";
 
 /* ─────────────────────────────────────────────────────
    MOCK DATA
 ───────────────────────────────────────────────────── */
-const INITIAL_PICKUPS = [
-  { id: "ORD-1060", customer: "Aditya Gupta",  phone: "9876543210", product: "Sony Alpha A7 IV",    time: "10:00 AM", deliveryMode: "Store Pickup", status: "Pending"   },
-  { id: "ORD-1058", customer: "Misha Patel",   phone: "9123456780", product: "DeWalt Drill Kit",    time: "11:30 AM", deliveryMode: "Store Pickup", status: "Pending"   },
-  { id: "ORD-1055", customer: "Ravi Shankar",  phone: "9988776655", product: "LED Lighting Kit",    time: "02:00 PM", deliveryMode: "Delivery",     status: "Pending"   },
-  { id: "ORD-1052", customer: "Anjali Verma",  phone: "9001122334", product: "GoPro HERO 12",       time: "09:00 AM", deliveryMode: "Store Pickup", status: "Confirmed" },
-  { id: "ORD-1049", customer: "Dev Kapoor",    phone: "9554433221", product: "Portable PA System",  time: "04:00 PM", deliveryMode: "Store Pickup", status: "Confirmed" },
-  { id: "ORD-1044", customer: "Priya Sharma",  phone: "9812345678", product: "Shure SM58 Mic",      time: "01:00 PM", deliveryMode: "Delivery",     status: "Cancelled" },
-];
-
 const EMPTY_CHECKLIST = {
   productInspected: false,
   accessoriesPresent: false,
@@ -130,20 +124,38 @@ function ConfirmModal({ order, onClose, onConfirm }) {
    MAIN PAGE
 ───────────────────────────────────────────────────── */
 export default function Pickups() {
-  const [pickups, setPickups] = useState(INITIAL_PICKUPS);
+  const [pickups,      setPickups]      = useState([]);
+  const [loading,      setLoading]      = useState(true);
+  const [error,        setError]        = useState(null);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
-  const [modal, setModal] = useState(null);
+  const [modal,        setModal]        = useState(null);
+  const [confirming,   setConfirming]   = useState(false);
 
-  const today = new Date().toISOString().split("T")[0];
+  const today   = new Date().toISOString().split("T")[0];
   const isToday = selectedDate === today;
 
-  const handleConfirm = (orderId, checklist) => {
-    setPickups((prev) =>
-      prev.map((p) => (p.id === orderId ? { ...p, status: "Confirmed" } : p))
-    );
-    setModal(null);
-    // In real app: await confirmPickup(orderId, { checklist });
-    alert(`✅ Pickup confirmed for ${orderId}. Customer notification sent.`);
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const res  = await getPickupSchedule({ date: selectedDate });
+      const data = res.data?.data || res.data || [];
+      setPickups(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Failed to load pickup schedule.");
+    } finally { setLoading(false); }
+  }, [selectedDate]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleConfirm = async (orderId, checklist) => {
+    setConfirming(true);
+    try {
+      await confirmPickup(orderId, { checklist });
+      setPickups((prev) => prev.map((p) => (p.order_id === orderId || p.id === orderId ? { ...p, status: "Confirmed" } : p)));
+      setModal(null);
+    } catch (err) {
+      alert(err?.response?.data?.message || "Failed to confirm pickup.");
+    } finally { setConfirming(false); }
   };
 
   const pending   = pickups.filter((p) => p.status === "Pending");
@@ -153,21 +165,19 @@ export default function Pickups() {
   return (
     <AdminLayout title="Pickup Schedule">
 
-      {/* ── Date picker ──────────────────────────── */}
+      {/* Date picker + refresh */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="relative">
             <Calendar size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="date"
-              value={selectedDate}
+            <input type="date" value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="h-10 rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-indigo-300"
-            />
+              className="h-10 rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-indigo-300" />
           </div>
-          {isToday && (
-            <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">Today</span>
-          )}
+          {isToday && <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">Today</span>}
+          <button onClick={load} className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+            <RefreshCw size={13} /> Refresh
+          </button>
         </div>
         <div className="flex items-center gap-4 text-sm text-slate-500">
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-400" />{pending.length} Pending</span>
@@ -176,7 +186,11 @@ export default function Pickups() {
         </div>
       </div>
 
-      {/* ── Table ────────────────────────────────── */}
+      {loading ? (
+        <LoadingSpinner text="Loading pickup schedule…" />
+      ) : error ? (
+        <ErrorAlert message={error} onRetry={load} />
+      ) : (
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -192,51 +206,55 @@ export default function Pickups() {
               </tr>
             </thead>
             <tbody>
-              {pickups.map((p) => (
-                <tr key={p.id} className="border-b border-slate-50 hover:bg-slate-50/60 transition-colors">
-                  <td className="px-5 py-3.5 font-semibold text-indigo-600">{p.id}</td>
-                  <td className="px-4 py-3.5">
-                    <p className="font-semibold text-slate-800">{p.customer}</p>
-                    <p className="text-xs text-slate-400">{p.phone}</p>
-                  </td>
-                  <td className="px-4 py-3.5 text-slate-600">{p.product}</td>
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-1.5 text-slate-600">
-                      <Clock size={13} className="text-slate-400" />
-                      {p.time}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODE_STYLE[p.deliveryMode]}`}>
-                      {p.deliveryMode}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[p.status]}`}>
-                      {p.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    {p.status === "Pending" ? (
-                      <button
-                        onClick={() => setModal(p)}
-                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition"
-                      >
-                        Confirm Pickup
-                      </button>
-                    ) : (
-                      <span className="text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {pickups.length === 0 && (
+                <tr><td colSpan={7} className="px-5 py-12 text-center text-sm text-slate-400">No pickups scheduled for this date</td></tr>
+              )}
+              {pickups.map((p) => {
+                const orderId = p.order_id || p.id;
+                const time    = p.scheduled_at ? new Date(p.scheduled_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : p.time || "—";
+                const mode    = p.delivery_mode || p.deliveryMode || "Store Pickup";
+                return (
+                  <tr key={orderId} className="border-b border-slate-50 hover:bg-slate-50/60 transition-colors">
+                    <td className="px-5 py-3.5 font-semibold text-indigo-600">#{orderId}</td>
+                    <td className="px-4 py-3.5">
+                      <p className="font-semibold text-slate-800">{p.user_name || p.customer || "—"}</p>
+                      <p className="text-xs text-slate-400">{p.phone || ""}</p>
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-600">{p.product_name || p.product || "—"}</td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-1.5 text-slate-600">
+                        <Clock size={13} className="text-slate-400" />{time}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${MODE_STYLE[mode] || "bg-slate-100 text-slate-600"}`}>{mode}</span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[p.status] || "bg-slate-100 text-slate-600"}`}>{p.status}</span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {p.status === "Pending" ? (
+                        <button onClick={() => setModal(p)}
+                          className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition">
+                          Confirm Pickup
+                        </button>
+                      ) : (<span className="text-xs text-slate-400">—</span>)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
+      )}
 
       {modal && (
-        <ConfirmModal order={modal} onClose={() => setModal(null)} onConfirm={handleConfirm} />
+        <ConfirmModal
+          order={{ ...modal, id: modal.order_id || modal.id, customer: modal.user_name || modal.customer, product: modal.product_name || modal.product }}
+          onClose={() => setModal(null)}
+          onConfirm={(id, checklist) => handleConfirm(id, checklist)}
+        />
       )}
     </AdminLayout>
   );

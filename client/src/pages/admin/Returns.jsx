@@ -1,28 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import AdminLayout from "../../components/admin/AdminLayout";
 import {
-  AlertTriangle,
-  Clock,
-  Check,
-  X,
-  Shield,
-  AlertCircle,
-  ReceiptText,
+  AlertTriangle, Clock, Check, X, Shield, AlertCircle, ReceiptText,
 } from "lucide-react";
+import { getReturnSchedule, confirmReturn } from "../../services/rentalServise";
+import LoadingSpinner from "../../components/shared/LoadingSpinner";
+import ErrorAlert     from "../../components/shared/ErrorAlert";
 
 /* ─────────────────────────────────────────────────────
    MOCK DATA
 ───────────────────────────────────────────────────── */
-const INITIAL_RETURNS = [
-  { id: "ORD-1008", customer: "Kartik Rao",    product: "Canon EOS R6",        endDate: "2026-08-09", deposit: 8500,  dailyRate: 1200, status: "Overdue",  daysLate: 3 },
-  { id: "ORD-1012", customer: "Pooja Nair",    product: "Dell XPS 15",         endDate: "2026-08-09", deposit: 7500,  dailyRate: 750,  status: "DueToday", daysLate: 0 },
-  { id: "ORD-1017", customer: "Suresh Kumar",  product: "Epson Projector",     endDate: "2026-08-10", deposit: 5000,  dailyRate: 900,  status: "Active",   daysLate: 0 },
-  { id: "ORD-1021", customer: "Anita Roy",     product: "Shure SM58 Mic",      endDate: "2026-08-12", deposit: 1500,  dailyRate: 350,  status: "Active",   daysLate: 0 },
-  { id: "ORD-1025", customer: "Vikram Das",    product: "MacBook Pro 14\"",    endDate: "2026-08-13", deposit: 10500, dailyRate: 1000, status: "Active",   daysLate: 0 },
-  { id: "ORD-1038", customer: "Rahul Mehta",   product: "MacBook Pro 14\"",    endDate: "2026-08-04", deposit: 10500, dailyRate: 1000, status: "Overdue",  daysLate: 5 },
-  { id: "ORD-1031", customer: "Neha Singh",    product: "JBL Speaker System",  endDate: "2026-08-08", deposit: 2700,  dailyRate: 450,  status: "Overdue",  daysLate: 1 },
-];
-
 /* ─────────────────────────────────────────────────────
    SETTLEMENT MODAL
 ───────────────────────────────────────────────────── */
@@ -180,27 +167,75 @@ function StatusBadge({ status }) {
    MAIN PAGE
 ───────────────────────────────────────────────────── */
 export default function Returns() {
-  const [orders, setOrders] = useState(INITIAL_RETURNS);
-  const [modal, setModal]   = useState(null);
+  const [orders,  setOrders]  = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error,   setError]   = useState(null);
+  const [modal,   setModal]   = useState(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const res  = await getReturnSchedule();
+      const data = res.data?.data || res.data || [];
+      // Normalise to UI shape
+      const rows = (Array.isArray(data) ? data : []).map((o) => {
+        const endMs    = new Date(o.end_date).getTime();
+        const nowMs    = Date.now();
+        const daysLate = Math.max(0, Math.floor((nowMs - endMs) / (1000 * 60 * 60 * 24)));
+        let status = o.status || "Active";
+        if (status === "active" || status === "Active") {
+          if (daysLate > 0)             status = "Overdue";
+          else if (endMs - nowMs < 86400000) status = "DueToday";
+          else                          status = "Active";
+        }
+        return {
+          ...o,
+          id:        o.id,
+          customer:  o.user_name  || o.customer  || "—",
+          product:   o.product_name || o.product || "—",
+          endDate:   o.end_date,
+          deposit:   Number(o.deposit_amount || o.deposit || 0),
+          dailyRate: Number(o.base_price_per_day || o.dailyRate || 0),
+          daysLate,
+          status,
+        };
+      });
+      setOrders(rows);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Failed to load returns.");
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const overdue  = orders.filter((o) => o.status === "Overdue");
   const dueToday = orders.filter((o) => o.status === "DueToday");
   const active   = orders.filter((o) => o.status === "Active");
 
-  const handleConfirm = (orderId, data) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: "Returned" } : o))
-    );
-    setModal(null);
-    alert(`✅ Return confirmed for ${orderId}.\nRefund to customer: ₹${data.refund.toLocaleString()}\n${data.lateFee > 0 ? `Late fee deducted: ₹${data.lateFee.toLocaleString()}` : "Full deposit refunded."}`);
+  const handleConfirm = async (orderId, data) => {
+    setConfirming(true);
+    try {
+      const res    = await confirmReturn(orderId, data);
+      const result = res.data?.data || res.data;
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: "Returned" } : o)));
+      setModal(null);
+      const refund = result?.refundAmount ?? data.refund;
+      alert(`✅ Return confirmed!\nRefund to customer: ₹${Number(refund).toLocaleString()}\n${data.lateFee > 0 ? `Late fee deducted: ₹${data.lateFee.toLocaleString()}` : "Full deposit refunded."}`);
+    } catch (err) {
+      alert(err?.response?.data?.message || "Failed to confirm return.");
+    } finally { setConfirming(false); }
   };
 
-  const tableOrders = [...overdue, ...dueToday, ...active].filter((o) => o.status !== "Returned");
+  const tableOrders = [...overdue, ...dueToday, ...active];
+
+  if (loading) return <AdminLayout title="Returns &amp; Deposit Settlement"><LoadingSpinner text="Loading returns…" /></AdminLayout>;
+  if (error)   return <AdminLayout title="Returns &amp; Deposit Settlement"><ErrorAlert message={error} onRetry={load} /></AdminLayout>;
 
   return (
-    <AdminLayout title="Returns & Deposit Settlement">
+    <AdminLayout title="Returns &amp; Deposit Settlement">
 
-      {/* ── Summary cards ────────────────────────── */}
+      {/* Summary cards */}
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {[
           { label: "Overdue",   count: overdue.length,   color: "bg-red-50 border-red-200 text-red-600",   icon: AlertTriangle },
